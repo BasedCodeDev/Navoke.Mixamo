@@ -14,13 +14,16 @@ Run `navoke --project <project> run navoke.mixamo.preview --input preview.json -
 
 ## Export a chosen motion
 
-Save the following as download.json, using your chosen title.
+Save the title and reference from the selected clip as download.json. This example selects the Mutant Eagle Jump variant of Mutant Jumping.
 
 ```json
-{"animationName":"Mutant Jumping"}
+{
+  "animationName": "Mutant Jumping",
+  "reference": "{\"query\":\"jump\",\"offset\":1,\"id\":\"101050902\"}"
+}
 ```
 
-Run `navoke --project <project> run navoke.mixamo.download --input download.json --agent codex --wait`. Include the exact string from the chosen preview's `reference` field as an additional `reference` property to identify a specific variant. Name-only lookup requires a unique exact title on the first results page. If results change, run preview again. On a manual wait, complete the requested action and use `navoke --project <project> resume <run-id>`.
+Run `navoke --project <project> run navoke.mixamo.download --input download.json --agent codex --wait`. Copy the `reference` string unchanged. You can omit it when the title has a unique exact match on the first results page. If multiple results share the title, the run stops and lists the candidates. If results change, run preview again. On a manual wait, complete the requested action and use `navoke --project <project> resume <run-id>`.
 
 Both workflows prefer In Place where supported. Export requests FBX for Unity, Without Skin, 30 FPS, no keyframe reduction. The animation uses the active character's skeleton. The plugin does not upload or rig models.
 

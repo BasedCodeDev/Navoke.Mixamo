@@ -91,3 +91,56 @@ it("selects a window crossing pages", async () => {
   expect(pageWindow([3, 4, 5], 2, 3, 3)).toEqual([3, 4]);
   expect(pageWindow([0, 1, 2], 4, 1, 0)).toEqual([]);
 });
+
+it("waits for the new motion and its full timeline after a stale playing clip", async () => {
+  const { loadMotion, cycleEndFrame } = await import("../dist/index.js");
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH,
+  });
+  try {
+    const page = await browser.newPage();
+    await page.setContent(
+      '<input class="playback-frames-current" value="24"><span class="playback-frames-total">28</span>',
+    );
+    await loadMotion(page, () =>
+      page.evaluate(() => {
+        const current = document.querySelector<HTMLInputElement>("input")!;
+        const total = document.querySelector("span")!;
+        current.value = "25";
+        setTimeout(() => {
+          const loading = document.createElement("div");
+          loading.className = "editor-loading-screen";
+          document.body.append(loading);
+          current.disabled = true;
+          total.textContent = "0";
+          setTimeout(() => {
+            loading.remove();
+            current.disabled = false;
+            current.value = "1";
+            total.textContent = "12";
+            let i = 0;
+            const samples = [
+              [5, 24],
+              [14, 32],
+              [38, 72],
+              [75, 95],
+              [94, 95],
+              [0, 95],
+            ];
+            setInterval(() => {
+              const [frame, last] = samples[i++ % samples.length];
+              current.value = String(frame);
+              total.textContent = String(last);
+            }, 65);
+          }, 250);
+        }, 100);
+      }),
+    );
+    expect(await page.locator(".playback-frames-total").textContent()).not.toBe(
+      "28",
+    );
+    expect(await cycleEndFrame(page)).toBe(95);
+  } finally {
+    await browser.close();
+  }
+}, 10000);

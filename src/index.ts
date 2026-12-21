@@ -59,7 +59,7 @@ export function createWorkflows(sdk: WorkflowSdk): WorkflowDefinition[] {
           ? "Record matching animations as separate videos"
           : "Export one animation for Unity without skin",
         category: "mixamo",
-        version: "0.1.4",
+        version: "0.1.6",
         concurrency: 1,
         requiresBrowser: true,
         targetUrl,
@@ -294,21 +294,24 @@ async function execute(
         !(await tile.locator('img[src*="/motions/' + card.id + '/"]').count())
       )
         throw Error("Search results changed. Search again.");
-      await tile.click();
-      await p.waitForFunction(
-        (title) =>
-          document.body.innerText.toLowerCase().includes("\n" + title + " on "),
-        normalize(card.name),
-      );
-      if (
-        await p
-          .getByText(/please select a character/i)
-          .first()
-          .isVisible()
-      ) {
-        await manual("Select a Mixamo character and resume.");
-      }
-      await ready(p);
+      await loadMotion(p, async () => {
+        await tile.click();
+        await p.waitForFunction(
+          (title) =>
+            document.body.innerText
+              .toLowerCase()
+              .includes("\n" + title + " on "),
+          normalize(card.name),
+        );
+        if (
+          await p
+            .getByText(/please select a character/i)
+            .first()
+            .isVisible()
+        ) {
+          await manual("Select a Mixamo character and resume.");
+        }
+      });
       const option = p.getByText(/^\s*in place\s*$/i).last();
       const inPlace = await option.isVisible();
       if (inPlace) {
@@ -318,19 +321,13 @@ async function execute(
           )
           .last();
         if (!(await check.isChecked({ timeout: 3000 }))) {
-          await option.click();
+          await loadMotion(p, () => option.click());
           await check.waitFor({ state: "attached" });
           if (!(await check.isChecked()))
             throw Error("Could not enable In Place");
-          await ready(p);
         }
       }
-      const frames = Number(
-        (await p.locator(".playback-frames-total").innerText()).trim(),
-      );
-      if (!Number.isFinite(frames) || frames < 1 || frames > 3600)
-        throw Error("Invalid frame count " + frames);
-      const duration = frames / 30;
+      const duration = (await cycleEndFrame(p)) / 30;
       const position = offset + card.index;
       const fileName =
         card.name.replace(/[^a-z0-9_-]+/gi, "-") +
@@ -410,26 +407,60 @@ async function execute(
   };
 }
 
-async function ready(p: Page) {
+// The title changes before the previous clip stops. Observe a fresh loading
+// transition for both clip selection and the In Place retarget.
+export async function loadMotion(p: Page, select: () => Promise<void>) {
+  const loading = p.locator(".editor-loading-screen");
+  await loading.waitFor({ state: "hidden", timeout: 90000 });
+  await Promise.all([
+    loading.waitFor({ state: "attached", timeout: 30000 }),
+    select(),
+  ]);
+  await loading.waitFor({ state: "hidden", timeout: 90000 });
   await p
-    .locator(".editor-loading-screen")
-    .waitFor({ state: "hidden", timeout: 90000 });
-  const frame = p.locator(".playback-frames-current");
-  await p.waitForFunction(
-    (old) => {
-      const el = document.querySelector<HTMLInputElement>(
-        ".playback-frames-current",
-      );
-      return (
-        el &&
-        !el.disabled &&
-        el.value !== old &&
-        !document.querySelector(".editor-loading-screen")
-      );
-    },
-    await frame.inputValue(),
-    { timeout: 90000 },
-  );
+    .locator(".playback-frames-current:enabled")
+    .waitFor({ timeout: 90000 });
+}
+
+// The last frame index grows while the motion streams in. Read it only
+// when playback loops, never while the first pass is still buffering.
+export async function cycleEndFrame(p: Page): Promise<number> {
+  const state = await p.evaluateHandle(() => ({ previous: -1 }));
+  try {
+    const end = await p.waitForFunction(
+      (state) => {
+        const field = document.querySelector<HTMLInputElement>(
+          ".playback-frames-current",
+        );
+        const last = Number(
+          document.querySelector(".playback-frames-total")?.textContent,
+        );
+        if (
+          !field ||
+          field.disabled ||
+          !field.value ||
+          !Number.isInteger(last) ||
+          last < 1 ||
+          document.querySelector(".editor-loading-screen")
+        ) {
+          state.previous = -1;
+          return false;
+        }
+        const current = Number(field.value);
+        const looped =
+          current < state.previous && state.previous >= last * 0.75;
+        state.previous = current;
+        return looped ? last : false;
+      },
+      state,
+      { timeout: 130000 },
+    );
+    const frames = await end.jsonValue();
+    if (!frames || frames > 3600) throw Error("Invalid frame count " + frames);
+    return frames;
+  } finally {
+    await state.dispose();
+  }
 }
 
 export function pageWindow(
