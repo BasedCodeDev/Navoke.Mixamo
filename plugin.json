@@ -1,0 +1,9 @@
+{
+  "id": "navoke.mixamo",
+  "name": "Navoke Mixamo",
+  "version": "0.1.4",
+  "pluginApiVersion": "2",
+  "entrypoint": "dist/index.js",
+  "workflows": ["navoke.mixamo.preview", "navoke.mixamo.download"],
+  "capabilities": ["filesystem.artifacts", "browser"]
+}

@@ -1,0 +1,18 @@
+{
+  "name": "navoke-mixamo",
+  "version": "0.1.4",
+  "private": true,
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "npm run build && vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.17",
+    "playwright": "1.59.1",
+    "typescript": "5.9.3",
+    "vitest": "4.1.5",
+    "zod": "3.25.76"
+  }
+}
